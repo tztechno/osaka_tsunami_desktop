@@ -25,6 +25,14 @@ export const DEPTH_LEGEND = [
 // Overland water is drawn in the legend colours (same as the bottom-left legend)
 const DEPTH_COLORS = DEPTH_LEGEND.map((l) => ({ max: l.max, color: new THREE.Color(l.color) }));
 const C_DRY = DEPTH_COLORS[0].color;
+/** Legend colour for a flood depth (m). */
+export const depthColor = (d) => DEPTH_COLORS.find((l) => d < l.max).color;
+// "Realistic" overland water (as nagoya_flood): muddy where shallow, dark blue from 3 m
+const C_MUD = new THREE.Color().setRGB(0.45, 0.62, 0.66, THREE.SRGBColorSpace);
+const C_MUD_DEEP = new THREE.Color().setRGB(0.08, 0.22, 0.38, THREE.SRGBColorSpace);
+export const REAL_WATER_DEPTH = 3;
+/** Buildings take the legend colour of the flood depth around them from this depth (m), as in nagoya_flood. */
+export const BUILDING_COLOR_MIN_DEPTH = 0.1;
 
 /**
  * Indexed grid mesh in the XZ plane: vertex (i, j) at (xAt(i), heightAt(k), zAt(j)), k = j * nx + i,
@@ -101,6 +109,10 @@ export class TsunamiScene {
     // tsunami waves are visible across the bay; land inundation is drawn at true depth
     this.waterExaggeration = 5;
     this.seaLevel = 0; // still-water level (tide, T.P. m): the exaggeration is about this level
+    // as nagoya_flood's display options: overland water 'realistic' or 'hazard' (legend colours by depth);
+    // buildings 'white' or 'depth' (legend colour of the flood depth around them)
+    this.waterMode = 'hazard';
+    this.buildingMode = 'depth';
     this.buildingFocus = { enabled: false, radius: 3000, x: 0, z: 0 };
     this.viewLocked = false;
     this.fly = null;
@@ -536,7 +548,7 @@ export class TsunamiScene {
   updateFrame(m) {
     if (!this.waterMesh || !m.frame || !this.ground) return;
 
-    const { eta, depth, maxDepth, foam, bldgWet } = m.frame;
+    const { eta, depth, maxDepth, foam, bldgDepth } = m.frame;
     const { wnx, wny, renderStep: step } = this;
     const { nx, ny } = this.meta;
 
@@ -594,7 +606,8 @@ export class TsunamiScene {
 
         const onLand = this.waterMask ? this.waterMask[groundIdx] === 0 : zb >= 0;
         if (onLand) {
-          c.copy(DEPTH_COLORS.find((l) => d < l.max).color);
+          if (this.waterMode === 'hazard') c.copy(depthColor(d));
+          else c.lerpColors(C_MUD, C_MUD_DEEP, Math.min(1, d / REAL_WATER_DEPTH));
         } else {
           // Ocean water: deep blue to bright cyan-blue on surge
           const anomaly = eta[idx];
@@ -647,13 +660,12 @@ export class TsunamiScene {
     this.waterMesh.geometry.attributes.color.needsUpdate = true;
     this.waterMesh.geometry.attributes.normal.needsUpdate = true;
 
-    // Update building warning colors on inundation
-    if (this.buildingsMesh && bldgWet && this.buildingsMesh.instanceColor) {
-      const wetCol = new THREE.Color(0xff4444); // Flooded building red
-
-      for (let k = 0; k < bldgWet.length; k++) {
-        const isWet = bldgWet[k] === 1;
-        this.buildingsMesh.setColorAt(k, isWet ? wetCol : this.bldgBase[k]);
+    // Buildings: white, or the legend colour of the flood depth around them (0.1 m steps)
+    if (this.buildingsMesh && bldgDepth && this.buildingsMesh.instanceColor) {
+      const byDepth = this.buildingMode === 'depth';
+      for (let k = 0; k < bldgDepth.length; k++) {
+        const d = bldgDepth[k] / 10;
+        this.buildingsMesh.setColorAt(k, byDepth && d >= BUILDING_COLOR_MIN_DEPTH ? depthColor(d) : this.bldgBase[k]);
       }
       this.buildingsMesh.instanceColor.needsUpdate = true;
     }

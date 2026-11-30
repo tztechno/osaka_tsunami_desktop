@@ -59,7 +59,7 @@ export class SimClient {
   recycle(frame) {
     this.worker.postMessage(
       { type: 'recycle', frame },
-      [frame.eta.buffer, frame.depth.buffer, frame.maxDepth.buffer, frame.foam.buffer, frame.bldgWet.buffer]
+      [frame.eta.buffer, frame.depth.buffer, frame.maxDepth.buffer, frame.foam.buffer, frame.bldgDepth.buffer]
     );
   }
 

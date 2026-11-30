@@ -197,6 +197,21 @@
         <div class="section-title">
           <span>🗺️</span> <span id="txt-sec-display">表示設定</span>
         </div>
+        <!-- as nagoya_flood: overland water realistic / hazard colours, buildings white / by flood depth -->
+        <div class="slider-group">
+          <div class="slider-label"><span id="txt-water-mode">水面（陸に上がった水）</span></div>
+          <select id="select-water-mode">
+            <option value="realistic">リアル</option>
+            <option value="hazard" selected>浸水深（ハザード配色）</option>
+          </select>
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span id="txt-building-mode">建物</span></div>
+          <select id="select-building-mode">
+            <option value="white">白</option>
+            <option value="depth" selected>周囲の浸水深で色分け</option>
+          </select>
+        </div>
         <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; cursor: pointer;">
           <input type="checkbox" id="chk-labels" checked>
           <span id="txt-chk-labels">ランドマーク名称ラベル表示</span>

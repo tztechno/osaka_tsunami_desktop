@@ -663,6 +663,17 @@ function setupEventListeners(canvas) {
     labelMgr.setVisible(e.target.checked);
   });
 
+  // Water / building colours (as nagoya_flood); redraw the frame on screen and the detail tile
+  const applyColorModes = () => {
+    scene.waterMode = document.getElementById('select-water-mode').value;
+    scene.buildingMode = document.getElementById('select-building-mode').value;
+    tileCtl?.view?.applyDisplay();
+    lastShownT = -1;
+    if (timeline.frames.length) showAt(playT);
+  };
+  document.getElementById('select-water-mode').addEventListener('change', applyColorModes);
+  document.getElementById('select-building-mode').addEventListener('change', applyColorModes);
+
   // CSV Drag & Drop (memo.md requirement 6)
   const dropZone = document.getElementById('drop-zone');
   const fileInput = document.getElementById('csv-file-input');
@@ -1030,6 +1041,12 @@ function updateLanguageUI() {
   document.getElementById('txt-sec-export').textContent = currentLang === 'en' ? 'Export' : 'データ・動画出力';
 
   document.getElementById('txt-chk-backdrop').textContent = dict.backdrop;
+  const en = currentLang === 'en';
+  document.getElementById('txt-water-mode').textContent = en ? 'Water on land' : '水面（陸に上がった水）';
+  document.getElementById('txt-building-mode').textContent = en ? 'Buildings' : '建物';
+  const setOpts = (id, names) => [...document.getElementById(id).options].forEach((o, i) => (o.textContent = names[i]));
+  setOpts('select-water-mode', en ? ['Realistic', 'Flood depth (hazard colours)'] : ['リアル', '浸水深（ハザード配色）']);
+  setOpts('select-building-mode', en ? ['White', 'Coloured by surrounding flood depth'] : ['白', '周囲の浸水深で色分け']);
   document.getElementById('txt-sec-camera').textContent = dict.camera;
   document.getElementById('txt-controls-hint').textContent = dict.controlsHint;
   document.getElementById('txt-sec-address').textContent = dict.address;

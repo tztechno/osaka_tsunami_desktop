@@ -148,15 +148,17 @@ export class TsunamiSimulator {
   }
 
   /**
-   * Building b is flooded when at least a tenth of the street cells around it have 0.5 m of water or more
-   * (the 90th percentile >= 0.5 m, the same rule as the 2 m detail tile).
+   * Flood depth at building b (m): the depth that at least a tenth of the street cells around it reach (the 90th
+   * percentile, the same rule as the 2 m detail tile). The building counts as flooded at 0.5 m.
    */
-  buildingFlooded(b) {
-    const s = this.bldgRingStart[b], e = this.bldgRingStart[b + 1];
-    if (e === s) return false;
-    let wet = 0;
-    for (let p = s; p < e; p++) if (this.depth[this.bldgRing[p]] >= 0.5) wet++;
-    return wet >= Math.max(1, Math.ceil((e - s) * 0.1));
+  buildingFloodDepth(b) {
+    const s = this.bldgRingStart[b], e = this.bldgRingStart[b + 1], n = e - s;
+    if (n === 0) return 0;
+    if (!this.ringScratch || this.ringScratch.length < n) this.ringScratch = new Float32Array(Math.max(64, n));
+    const v = this.ringScratch.subarray(0, n);
+    for (let p = 0; p < n; p++) v[p] = this.depth[this.bldgRing[s + p]];
+    v.sort();
+    return v[n - Math.max(1, Math.ceil(n * 0.1))];
   }
 
   initWater() {

@@ -1,8 +1,8 @@
 // Drawing of a 2 m detail tile inside the city scene: terrain with the 0.5 m aerial photo, every PLATEAU
-// building (red once the water around it reaches 0.5 m), the seawall / parapet / gate cells, and the water
-// surface displaced on the GPU from a depth texture, coloured with the same depth legend as the 15 m view.
+// building (white, or the legend colour of the flood depth around it), the seawall / parapet / gate cells, and the
+// water surface displaced on the GPU from a depth texture, coloured as the 15 m view (legend colours or realistic).
 import * as THREE from 'three';
-import { DEPTH_LEGEND } from '../scene.js';
+import { DEPTH_LEGEND, depthColor, REAL_WATER_DEPTH, BUILDING_COLOR_MIN_DEPTH } from '../scene.js';
 
 // the city renderer uses a logarithmic depth buffer, so these shaders write log depth too (logdepthbuf chunks)
 const WATER_VERT = /* glsl */ `
@@ -31,6 +31,9 @@ const WATER_FRAG = /* glsl */ `
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uColors[8];
 uniform float uMax[8];
+uniform int uMode; // 0 legend colours (hazard), 1 realistic
+uniform vec3 uMud;
+uniform vec3 uMudDeep;
 varying float vD;
 varying float vWater;
 varying vec3 vPos;
@@ -40,6 +43,8 @@ void main() {
   vec3 c;
   if (vWater > 0.5) {
     c = vec3(0.012, 0.09, 0.16); // sea / river (linear), as the 15 m view's open water
+  } else if (uMode == 1) {
+    c = mix(uMud, uMudDeep, clamp(vD / ${REAL_WATER_DEPTH.toFixed(1)}, 0.0, 1.0));
   } else {
     c = uColors[7];
     for (int i = 6; i >= 0; i--) if (vD < uMax[i]) c = uColors[i];
@@ -114,7 +119,13 @@ export class TileView {
     const maxes = DEPTH_LEGEND.map((l) => (Number.isFinite(l.max) ? l.max : 1e9));
     this.waterMat = new THREE.ShaderMaterial({
       vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uDepth: { value: this.depthTex }, uColors: { value: colors }, uMax: { value: maxes } },
+      uniforms: {
+        uDepth: { value: this.depthTex }, uColors: { value: colors }, uMax: { value: maxes },
+        uMode: { value: this.scene.waterMode === 'realistic' ? 1 : 0 },
+        // same colours as the 15 m view's realistic water (sRGB -> linear)
+        uMud: { value: new THREE.Color().setRGB(0.45, 0.62, 0.66, THREE.SRGBColorSpace) },
+        uMudDeep: { value: new THREE.Color().setRGB(0.08, 0.22, 0.38, THREE.SRGBColorSpace) },
+      },
     });
     this.water = new THREE.Mesh(geo, this.waterMat);
     this.water.frustumCulled = false;
@@ -163,7 +174,7 @@ export class TileView {
     this.bBase = Float32Array.from(col);
     this.bColor = Float32Array.from(col);
     geo.setAttribute('color', new THREE.BufferAttribute(this.bColor, 3));
-    this.bWet = new Uint8Array(B.count);
+    this.bShown = new Int16Array(B.count).fill(-1); // depth class drawn per building (-1 = base grey)
     this.buildings = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     this.group.add(this.buildings);
   }
@@ -190,20 +201,30 @@ export class TileView {
     this.group.add(mesh);
   }
 
-  /** Water depth per cell (Float32Array N) and flood depth per building (red at >= 0.5 m). */
+  /** Water depth per cell (Float32Array N) and flood depth per building (m), coloured as scene.waterMode / buildingMode. */
   setDepth(depth, bFlood) {
     this.depth.set(depth);
     this.depthTex.needsUpdate = true;
-    if (!bFlood) return;
+    if (bFlood) this.bFlood = bFlood;
+    this.applyDisplay();
+  }
+
+  /** Re-colour after a change of the scene's water / building mode. */
+  applyDisplay() {
+    this.waterMat.uniforms.uMode.value = this.scene.waterMode === 'realistic' ? 1 : 0;
+    if (!this.bFlood || !this.buildings) return;
+    const byDepth = this.scene.buildingMode === 'depth';
     let changed = false;
-    for (let b = 0; b < bFlood.length; b++) {
-      const wet = bFlood[b] >= 0.5 ? 1 : 0;
-      if (wet === this.bWet[b]) continue;
-      this.bWet[b] = wet;
+    for (let b = 0; b < this.bFlood.length; b++) {
+      const d = this.bFlood[b];
+      const cls = byDepth && d >= BUILDING_COLOR_MIN_DEPTH ? DEPTH_LEGEND.findIndex((l) => d < l.max) : -1;
+      if (cls === this.bShown[b]) continue;
+      this.bShown[b] = cls;
       changed = true;
+      const c = cls >= 0 ? depthColor(d) : null;
       for (let v = this.bRange[b]; v < this.bRange[b + 1]; v++) {
-        if (wet) { this.bColor[v * 3] = 1; this.bColor[v * 3 + 1] = 0.27; this.bColor[v * 3 + 2] = 0.27; }
-        else for (let c = 0; c < 3; c++) this.bColor[v * 3 + c] = this.bBase[v * 3 + c];
+        if (c) { this.bColor[v * 3] = c.r; this.bColor[v * 3 + 1] = c.g; this.bColor[v * 3 + 2] = c.b; }
+        else for (let k = 0; k < 3; k++) this.bColor[v * 3 + k] = this.bBase[v * 3 + k];
       }
     }
     if (changed) this.buildings.geometry.attributes.color.needsUpdate = true;

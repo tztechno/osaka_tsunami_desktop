@@ -27,7 +27,7 @@ function allocFrame() {
     depth: new Float32Array(n),
     maxDepth: new Float32Array(n),
     foam: new Uint8Array(n),
-    bldgWet: new Uint8Array(sim.buildings.length),
+    bldgDepth: new Uint8Array(sim.buildings.length), // flood depth around each building, 0.1 m steps (25.5 m max)
   };
 }
 
@@ -86,7 +86,7 @@ function fillFrame(f) {
   }
   if (dtPost > 0.5) prevTime = sim.simTimeSec;
 
-  for (let k = 0; k < sim.buildings.length; k++) f.bldgWet[k] = sim.buildingFlooded(k) ? 1 : 0;
+  for (let k = 0; k < sim.buildings.length; k++) f.bldgDepth[k] = Math.min(255, Math.round(sim.buildingFloodDepth(k) * 10));
 }
 
 function post(reqId, force = false) {
@@ -97,7 +97,7 @@ function post(reqId, force = false) {
   const pt = point ? sim.getPointDepth(point.worldX, point.worldZ) : null;
   self.postMessage(
     { type: 'frame', reqId, frame: f, stats: { ...sim.stats }, simTimeSec: sim.simTimeSec, point: pt },
-    [f.eta.buffer, f.depth.buffer, f.maxDepth.buffer, f.foam.buffer, f.bldgWet.buffer]
+    [f.eta.buffer, f.depth.buffer, f.maxDepth.buffer, f.foam.buffer, f.bldgDepth.buffer]
   );
   return true;
 }
@@ -113,8 +113,8 @@ function postKeyframe() {
   const eta = new Int16Array(f.eta.length);
   for (let k = 0; k < eta.length; k++) eta[k] = Math.round(Math.max(-327, Math.min(327, f.eta[k])) * 100);
   self.postMessage(
-    { type: 'keyframe', t: sim.simTimeSec, eta, foam: f.foam, bldgWet: f.bldgWet, stats: { ...sim.stats }, end: compute.end },
-    [eta.buffer, f.foam.buffer, f.bldgWet.buffer]
+    { type: 'keyframe', t: sim.simTimeSec, eta, foam: f.foam, bldgDepth: f.bldgDepth, stats: { ...sim.stats }, end: compute.end },
+    [eta.buffer, f.foam.buffer, f.bldgDepth.buffer]
   );
 }
 

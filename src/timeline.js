@@ -1,6 +1,6 @@
 /**
  * Computed-ahead results for playback: keyframes posted by the worker every few simulated seconds
- * (water level in cm on the render grid, foam, wet buildings, stats). Any time within the computed
+ * (water level in cm on the render grid, foam, flood depth at each building, stats). Any time within the computed
  * range can be shown by interpolating the water level between the two neighbouring keyframes,
  * which makes fast-forward, rewind and jumps free once the run has been computed.
  */
@@ -77,7 +77,7 @@ export class Timeline {
       depth[k] = d > 0.02 ? d : 0;
     }
     const near = w < 0.5 ? a : b;
-    return { frame: { eta, depth, foam: near.foam, bldgWet: near.bldgWet }, stats: near.stats, simTimeSec: t };
+    return { frame: { eta, depth, foam: near.foam, bldgDepth: near.bldgDepth }, stats: near.stats, simTimeSec: t };
   }
 
   /** Water depth over time at a render vertex, up to time t. */
